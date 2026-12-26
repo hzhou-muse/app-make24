@@ -132,7 +132,7 @@ function draw(){
   $('count').textContent=left?`Pick ${left} more number${left>1?'s':''}`:k===0?'Can you make 24?':k?`${k} of ${r.length} ways to make 24`:r.length?`${r.length} way${r.length>1?'s':''} to make 24`:'No way to make 24';
   const saved=favs();
   $('fav').hidden=!r.length;$('fav').setAttribute('aria-pressed',saved.some(h=>id(h)===id(hand)));
-  $('drawfav').disabled=!saved.length;
+  $('drawfav').disabled=!saved.length;$('drawfav').textContent='Favorite'+(saved.length?` (${saved.length})`:'');
   $('ask').hidden=k===null;$('one').textContent=k?'Show another':'Show one';
   $('list').innerHTML=(k===null?r:r.slice(0,k)).map(t=>`<li>${t.replace(/[+−×÷]/g,'<i>$&</i>')}</li>`).join('');
   try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}
