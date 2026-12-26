@@ -38,7 +38,7 @@ h1{font-size:34px;line-height:1.05;margin:0}
 #pad .wide{grid-column:span 2;font-size:18px}
 </style>
 <h1>Make 24</h1>
-<div id="draw"><button id="random">Draw cards</button><button id="drawfav">Draw favorite</button></div>
+<div id="draw"><button id="random">Draw cards</button><button id="drawfav">Favorite</button></div>
 <div id="hand"></div>
 <div id="pad"></div>
 <style>
@@ -132,7 +132,7 @@ function draw(){
   $('count').textContent=left?`Pick ${left} more number${left>1?'s':''}`:k===0?'Can you make 24?':k?`${k} of ${r.length} ways to make 24`:r.length?`${r.length} way${r.length>1?'s':''} to make 24`:'No way to make 24';
   const saved=favs();
   $('fav').hidden=!r.length;$('fav').setAttribute('aria-pressed',saved.some(h=>id(h)===id(hand)));
-  $('drawfav').disabled=!saved.length;$('drawfav').textContent='Draw favorite'+(saved.length?` (${saved.length})`:'');
+  $('drawfav').disabled=!saved.length;
   $('ask').hidden=k===null;$('one').textContent=k?'Show another':'Show one';
   $('list').innerHTML=(k===null?r:r.slice(0,k)).map(t=>`<li>${t.replace(/[+−×÷]/g,'<i>$&</i>')}</li>`).join('');
   try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}
