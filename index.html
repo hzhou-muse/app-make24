@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>24 game solver</title>
+<meta name="description" content="Solver and practice hands for the 24 game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Make 24">
+<meta name="theme-color" content="#b5162b">
+<style>
+@font-face{font-family:Rokkitt;font-weight:500;src:url(font-500.woff2)}
+@font-face{font-family:Rokkitt;font-weight:700;src:url(font-700.woff2)}
+:root{color-scheme:light dark;--bg:light-dark(#b5162b,#4c0914);--pad:light-dark(#8f0d20,#33050d);--card:light-dark(#fff,#f6eeee);--ink:#1b1214;--red:#b5162b;--on:#fff;--sun:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--on);font:500 18px/1.4 Rokkitt,Rockwell,Georgia,serif}
+main{max-width:560px;margin:auto;padding:16px 16px 40px}
+button{font:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:34px;line-height:1.05;margin:0}
+#random{background:none;color:var(--on);min-height:44px;padding:0 14px;border-radius:8px;box-shadow:inset 0 0 0 2px #ffffff80}
+#hand{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+#hand button{position:relative;aspect-ratio:5/7;background:var(--card);color:var(--ink);border-radius:10px;padding:0;font-weight:700;font-size:clamp(40px,13vw,72px);line-height:1;box-shadow:0 3px 0 #0004;transition:transform .12s}
+#hand button.r{color:var(--red)}
+#hand button.on{transform:translateY(-6px);box-shadow:0 0 0 4px var(--sun),0 9px 0 #0004}
+#hand button.empty{background:#ffffff2e}
+#hand svg{position:absolute;width:20%;left:9%;top:7%;fill:currentColor}
+#hand svg+svg{left:auto;top:auto;right:9%;bottom:7%;transform:rotate(180deg)}
+#pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;background:var(--pad);padding:10px;border-radius:14px}
+#pad button{min-height:48px;border-radius:8px;background:#ffffff24;color:var(--on);font-size:24px;font-weight:700}
+#pad button:active{background:#ffffff55}
+#pad .wide{grid-column:span 2;font-size:18px}
+</style>
+<header><h1>Make 24</h1><button id="random">Draw cards</button></header>
+<div id="hand"></div>
+<div id="pad"></div>
+<style>
+h2{font-size:26px;line-height:1.1;margin:24px 0 10px}
+ol{list-style:none;margin:0;padding:0;background:var(--card);color:var(--ink);border-radius:12px;overflow:hidden}
+li{padding:12px 16px;font-size:23px;font-weight:700;line-height:1.3}
+li+li{border-top:1px solid #1b121422}
+#ask{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+#ask[hidden],ol:empty{display:none}
+#ask button{min-height:52px;border-radius:10px;background:var(--sun);color:var(--ink);font-size:20px;font-weight:700}
+#ask #all{background:none;color:var(--on);box-shadow:inset 0 0 0 2px #ffffff80}
+li i{font-style:normal;color:var(--red)}
+</style>
+<h2 id="count" aria-live="polite"></h2>
+<div id="ask" hidden><button id="one">Show one</button><button id="all">Show all</button></div>
+<ol id="list"></ol>
+</main>
+<script id="solver">
+// Exact solver. Values are fractions n/d. Expressions are flattened into sums and
+// products so that reordering or regrouping the same terms counts as one solution.
+function solve(nums){
+  const found=new Map();
+  const leaf=n=>({n:n,v:n});
+  const key=e=>{
+    if(!e.op)return ''+e.n;
+    const f=l=>l.filter(x=>e.op==='+'||x.n!==1).map(key).sort(),p=f(e.p),m=f(e.m);
+    return p.length===1&&!m.length?p[0]:e.op+'('+p+'|'+m+')';
+  };
+  const cost=t=>t.length+(/÷ 1(?!\d)/.test(t)?.5:0);
+  const join=(op,a,b,inv,v)=>{
+    const A=a.op===op?a:{p:[a],m:[]},B=b.op===op?b:{p:[b],m:[]};
+    return {op,v,p:A.p.concat(inv?B.m:B.p),m:A.m.concat(inv?B.p:B.m)};
+  };
+  const text=e=>{
+    if(!e.op)return ''+e.n;
+    const s=x=>e.op==='*'&&x.op==='+'?'('+text(x)+')':text(x);
+    const o=l=>l.slice().sort((a,b)=>b.v-a.v).map(s);
+    const [u,w]=e.op==='+'?[' + ',' − ']:[' × ',' ÷ '];
+    return [o(e.p).join(u),...o(e.m)].join(w);
+  };
+  // k: expression used to spot duplicates (drops "× 1"); s: expression shown
+  const make=(op,a,b,inv,n,d)=>{
+    const v=n/d,one=x=>x.k.n===1;
+    const k=op==='*'&&!inv&&one(a)?b.k:op==='*'&&!inv&&one(b)?a.k:join(op,a.k,b.k,inv,v);
+    return {n,d,k,s:join(op,a.s,b.s,inv,v)};
+  };
+  const go=xs=>{
+    if(xs.length===1){
+      const x=xs[0];
+      if(x.n===24*x.d){const k=key(x.k),t=text(x.s),o=found.get(k);if(!o||cost(t)<cost(o))found.set(k,t)}
+      return;
+    }
+    for(let i=0;i<xs.length;i++)for(let j=i+1;j<xs.length;j++){
+      let a=xs[i],b=xs[j];
+      const rest=xs.filter((_,q)=>q!==i&&q!==j),t=(...z)=>go(rest.concat(make(...z)));
+      if(a.n*b.d<b.n*a.d)[a,b]=[b,a];
+      t('+',a,b,0,a.n*b.d+b.n*a.d,a.d*b.d);
+      // larger minus smaller is enough: any negative step can be rewritten without one
+      if(b.n)t('+',a,b,1,a.n*b.d-b.n*a.d,a.d*b.d);
+      t('*',a,b,0,a.n*b.n,a.d*b.d);
+      for(const [x,y] of [[a,b],[b,a]])if(x.n&&y.n&&y.n!==y.d)t('*',x,y,1,x.n*y.d,x.d*y.n);
+    }
+  };
+  go(nums.map(n=>({n,d:1,k:leaf(n),s:leaf(n)})));
+  return [...found.values()].sort((a,b)=>a.length-b.length||(a<b?-1:1));
+}
+</script>
+<script>{
+const $=i=>document.getElementById(i),KEY='make24';
+const suits=['M12 2C9 7 3 10 3 15a4.500 4.500 0 0 0 8 2.800L9.500 22h5L13 17.800A4.500 4.500 0 0 0 21 15C21 10 15 7 12 2Z','M12 21C5 15 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7-10 13Z','M12 2a4.500 4.500 0 0 0-4 6.600A4.500 4.500 0 1 0 11 16l-1.500 6h5L13 16a4.500 4.500 0 1 0 3-7.400A4.500 4.500 0 0 0 12 2Z','M12 1 20 12 12 23 4 12Z'];
+// shown: how many solutions are revealed for a drawn hand; null means show them all
+let st={hand:[3,3,8,8],at:0,shown:null};
+const ok=s=>s&&Array.isArray(s.hand)&&s.hand.length===4&&s.hand.every(n=>n===null||(Number.isInteger(n)&&n>0&&n<14))&&[0,1,2,3].includes(s.at);
+function draw(){
+  const {hand,at}=st;
+  hand.forEach((n,i)=>{
+    const b=$('card'+i),pic=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${suits[i]}"/></svg>`;
+    b.className=(i%2?'r ':'')+(i===at?'on ':'')+(n?'':'empty');
+    b.innerHTML=n?pic+n+pic:'';
+    b.setAttribute('aria-label',`Card ${i+1}: ${n||'empty'}`);b.setAttribute('aria-pressed',i===at);
+  });
+  const left=hand.filter(n=>!n).length,r=left?[]:solve(hand),k=Number.isInteger(st.shown)&&st.shown<r.length?st.shown:null;
+  $('count').textContent=left?`Pick ${left} more number${left>1?'s':''}`:k===0?'Can you make 24?':k?`${k} of ${r.length} ways to make 24`:r.length?`${r.length} way${r.length>1?'s':''} to make 24`:'No way to make 24';
+  $('ask').hidden=k===null;$('one').textContent=k?'Show another':'Show one';
+  $('list').innerHTML=(k===null?r:r.slice(0,k)).map(t=>`<li>${t.replace(/[+−×÷]/g,'<i>$&</i>')}</li>`).join('');
+  try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}
+}
+function pick(n){st.shown=null;st.hand[st.at]=n;const e=st.hand.indexOf(null);st.at=e>=0?e:(st.at+1)%4;draw()}
+function back(){
+  if(st.hand[st.at]===null)for(let i=3;i>=0;i--)if(st.hand[i]!==null){st.at=i;break}
+  st.hand[st.at]=null;draw();
+}
+$('hand').innerHTML=[0,1,2,3].map(i=>`<button id="card${i}"></button>`).join('');
+$('pad').innerHTML=Array.from({length:13},(_,i)=>`<button data-n="${i+1}">${i+1}</button>`).join('')+'<button class="wide" id="clear">Clear all</button>';
+$('hand').onclick=e=>{const b=e.target.closest('button');if(b){st.at=+b.id.slice(4);draw()}};
+$('pad').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.n)pick(+b.dataset.n);else{st={hand:[null,null,null,null],at:0,shown:null};draw()}};
+$('random').onclick=()=>{let h;do h=[0,0,0,0].map(()=>1+Math.floor(Math.random()*13));while(!solve(h).length);st={hand:h,at:0,shown:0};draw()};
+$('one').onclick=()=>{st.shown++;draw()};
+$('all').onclick=()=>{st.shown=null;draw()};
+addEventListener('keydown',e=>{if(e.key==='Backspace'){e.preventDefault();back()}else if(/^[1-9]$/.test(e.key))pick(+e.key)});
+try{const s=JSON.parse(localStorage.getItem(KEY));if(ok(s))st=s}catch{}
+draw();
+navigator.serviceWorker?.register('sw.js');
+}</script>
+</body></html>
